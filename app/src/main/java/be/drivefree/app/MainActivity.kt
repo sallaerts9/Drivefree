@@ -41,6 +41,7 @@ private fun DriveFreeApp() {
     var message by remember { mutableStateOf("Locatie wordt alleen gebruikt tijdens een rit die je zelf start.") }
     var destination by remember { mutableStateOf("") }
     var navigationSteps by remember { mutableStateOf<List<RouteStep>>(emptyList()) }
+    var navigationPolyline by remember { mutableStateOf("") }
     var stepIndex by remember { mutableIntStateOf(0) }
     var navigationBusy by remember { mutableStateOf(false) }
     var expandedTripId by remember { mutableStateOf<Long?>(null) }
@@ -86,9 +87,12 @@ private fun DriveFreeApp() {
                                     val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                                         ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
                                         ?: error("Nog geen huidige locatie beschikbaar. Open GPS en probeer opnieuw.")
-                                    navigationSteps = navigator.routeTo(destination, loc); stepIndex = 0
+                                    val route = navigator.routeTo(destination, loc)
+                                    navigationSteps = route.steps
+                                    navigationPolyline = route.polyline
+                                    stepIndex = 0
                                     navigationSteps.firstOrNull()?.let { navigator.speak(it.instruction) }
-                                    message = "Route klaar: ${navigationSteps.size} aanwijzingen. Volg ze op je telefoon."
+                                    message = "Route klaar: ${navigationSteps.size} aanwijzingen. Kaart staat hieronder."
                                 } catch (e: Exception) { message = e.message ?: "Navigatie kon niet worden gestart." }
                                 finally { navigationBusy = false }
                             }
@@ -102,6 +106,10 @@ private fun DriveFreeApp() {
                             OutlinedButton(onClick = { navigator.speak(navigationSteps[stepIndex].instruction) }) { Text("Herhaal") }
                             Button(onClick = { if (stepIndex < navigationSteps.lastIndex) stepIndex++; navigator.speak(navigationSteps[stepIndex].instruction) },
                                 enabled = stepIndex < navigationSteps.lastIndex) { Text("Volgende") }
+                        }
+                        if (navigationPolyline.isNotBlank()) {
+                            Text("ROUTEKAART", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            TripMap(navigationPolyline, Modifier.fillMaxWidth().height(280.dp))
                         }
                     }
                     Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(14.dp))

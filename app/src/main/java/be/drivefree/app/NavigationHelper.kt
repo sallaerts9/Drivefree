@@ -11,6 +11,7 @@ import java.net.URLEncoder
 import java.util.Locale
 
 data class RouteStep(val instruction: String, val distanceMeters: Double)
+data class NavigationRoute(val steps: List<RouteStep>, val polyline: String)
 class NavigationHelper(context: Context) {
     private val client = OkHttpClient()
     private var tts: TextToSpeech? = null
@@ -21,7 +22,7 @@ class NavigationHelper(context: Context) {
             if (ttsReady) tts?.language = Locale.forLanguageTag("nl-BE")
         }
     }
-    suspend fun routeTo(destination: String, origin: Location): List<RouteStep> = withContext(Dispatchers.IO) {
+    suspend fun routeTo(destination: String, origin: Location): NavigationRoute = withContext(Dispatchers.IO) {
         require(destination.isNotBlank()) { "Vul een bestemming in." }
         val encoded = URLEncoder.encode(destination, "UTF-8")
         val geocodeRequest = Request.Builder().url("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1")
@@ -30,11 +31,17 @@ class NavigationHelper(context: Context) {
         val places = org.json.JSONArray(geocodeBody)
         check(places.length() > 0) { "Bestemming niet gevonden." }
         val place = places.getJSONObject(0)
-        val routeUrl = "https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${place.getDouble("lon")},${place.getDouble("lat")}?overview=false&steps=true"
+        val routeUrl = "https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${place.getDouble("lon")},${place.getDouble("lat")}?overview=full&geometries=geojson&steps=true"
         val routeBody = client.newCall(Request.Builder().url(routeUrl).build()).execute().use { it.body?.string() ?: error("Geen route ontvangen.") }
         val root = JSONObject(routeBody)
         check(root.optString("code") == "Ok") { "Er kon geen autoroute worden berekend." }
-        val legs = root.getJSONArray("routes").getJSONObject(0).getJSONArray("legs")
+        val route = root.getJSONArray("routes").getJSONObject(0)
+        val coordinates = route.getJSONObject("geometry").getJSONArray("coordinates")
+        val polyline = (0 until coordinates.length()).mapNotNull { i ->
+            val pair = coordinates.getJSONArray(i)
+            if (pair.length() < 2) null else "${pair.getDouble(1)},${pair.getDouble(0)}"
+        }.joinToString(";")
+        val legs = route.getJSONArray("legs")
         val result = mutableListOf<RouteStep>()
         for (i in 0 until legs.length()) {
             val steps = legs.getJSONObject(i).getJSONArray("steps")
@@ -55,7 +62,7 @@ class NavigationHelper(context: Context) {
                 result.add(RouteStep(if (road.isBlank()) phrase else "$phrase op $road", step.optDouble("distance", 0.0)))
             }
         }
-        result
+        NavigationRoute(result, polyline)
     }
     fun speak(text: String) { if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "drivefree-guidance") }
     fun close() { tts?.stop(); tts?.shutdown(); tts = null }
