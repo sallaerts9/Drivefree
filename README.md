@@ -1,27 +1,17 @@
 # DriveFree
 
-DriveFree is an independent Android driving companion. Version 0.3.0 adds local trip history.
+Independent Android driving companion.
 
-## Implemented in 0.3.0
-- Kotlin and Jetpack Compose Android app
-- Runtime coarse/fine location permission request
-- Live speed from Android location updates
-- Trip distance, elapsed time, average speed and maximum speed while the app is open
-- Start/stop trip controls
-- Local trip storage using Room
-- Trip history list with date, distance, duration, average and maximum speed
+## Version 0.4.0
+- Room-backed local trip history
+- Foreground location service with persistent Android notification while a user-started trip is recording
+- Location sampling continues when the app is backgrounded, subject to Android location permissions and OS restrictions
+- Trip totals are saved locally when the user stops the trip
 
-## Next milestones
-- Foreground-service trip recording with clear notification and consent
-- Map display and route replay
-- Navigation with voice guidance
-- Android Auto using supported Android for Cars APIs
-- Vehicle profiles, favorites and optional social features
+## Build and test
+Open in Android Studio with Android SDK 35 support, sync Gradle and run on a physical Android device. Grant location permission and notification permission when prompted. Start a trip while the app is visible; the ongoing notification indicates active recording. Stop the trip from DriveFree to save its summary.
 
-## Build
-Open in Android Studio with Android SDK 35 support, sync Gradle, then run the app on an Android device. Grant location permission and enable Location/GPS before starting a trip. Stopped trips are saved in the app's local Room database on the phone.
+## Limitations
+This version has not yet been built or tested on a physical device. Background location behavior depends on Android version, device battery policy and user permissions. This version does not yet save route coordinates, display maps, provide turn-by-turn voice navigation or support Android Auto.
 
-## Important limitations
-This version has not yet been built or tested on a physical device. GPS tracking currently runs only while the app is open; it stops receiving updates when the screen/app is no longer active. The app does not yet save route coordinates or provide navigation or Android Auto support.
-
-DriveFree is independent and does not use Wheelz/Wheels proprietary code or branding. External traffic, speed-limit and hazard data may have provider limits, licence conditions or costs. Location data is sensitive; future background recording must be transparent and consent-based.
+DriveFree is independent and does not use Wheelz/Wheels proprietary code or branding. External map, traffic, speed-limit and hazard services may have licence limits or costs. Location data is sensitive; recording is explicit and trip summaries stay in the local database.
