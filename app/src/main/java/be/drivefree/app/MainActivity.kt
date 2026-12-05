@@ -14,6 +14,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +41,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DriveFreeApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val database = remember { DriveFreeDatabase.get(context) }
+    val trips by database.tripDao().observeAll().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+
     var recording by remember { mutableStateOf(false) }
     var hasLocationPermission by remember {
         mutableStateOf(
@@ -49,7 +58,20 @@ private fun DriveFreeApp() {
     var maxSpeedKmh by remember { mutableStateOf(0f) }
     var elapsedSeconds by remember { mutableStateOf(0L) }
     var startElapsedRealtime by remember { mutableLongStateOf(0L) }
+    var tripStartedAtMillis by remember { mutableLongStateOf(0L) }
     var previousLocation by remember { mutableStateOf<Location?>(null) }
+
+    fun beginTrip() {
+        distanceMeters = 0f
+        maxSpeedKmh = 0f
+        elapsedSeconds = 0L
+        speedKmh = 0f
+        previousLocation = null
+        startElapsedRealtime = SystemClock.elapsedRealtime()
+        tripStartedAtMillis = System.currentTimeMillis()
+        recording = true
+        permissionMessage = "GPS-ritregistratie actief. Je rit wordt lokaal bewaard wanneer je stopt."
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -57,18 +79,8 @@ private fun DriveFreeApp() {
         hasLocationPermission =
             grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (hasLocationPermission) {
-            distanceMeters = 0f
-            maxSpeedKmh = 0f
-            elapsedSeconds = 0L
-            speedKmh = 0f
-            previousLocation = null
-            startElapsedRealtime = SystemClock.elapsedRealtime()
-            recording = true
-            permissionMessage = "GPS-ritregistratie actief."
-        } else {
-            permissionMessage = "Locatietoestemming geweigerd. Geef DriveFree toegang tot locatie om GPS te gebruiken."
-        }
+        if (hasLocationPermission) beginTrip()
+        else permissionMessage = "Locatietoestemming geweigerd. Geef DriveFree toegang tot locatie om GPS te gebruiken."
     }
 
     DisposableEffect(recording, hasLocationPermission) {
@@ -96,9 +108,8 @@ private fun DriveFreeApp() {
                     locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
                     else -> null
                 }
-                if (provider == null) {
-                    permissionMessage = "Locatie staat uit. Schakel GPS/locatie in op je telefoon."
-                } else {
+                if (provider == null) permissionMessage = "Locatie staat uit. Schakel GPS/locatie in op je telefoon."
+                else {
                     locationManager.requestLocationUpdates(provider, 1000L, 0f, listener, Looper.getMainLooper())
                     permissionMessage = "Wachten op GPS-signaal…"
                 }
@@ -123,65 +134,114 @@ private fun DriveFreeApp() {
     val averageSpeed = if (elapsedSeconds > 0) distanceMeters / elapsedSeconds * 3.6f else 0f
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(top = 24.dp, bottom = 32.dp)
             ) {
-                Text("DriveFree", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                Text("Jouw rit. Jouw gegevens. Gratis.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(28.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                item {
+                    Text("DriveFree", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("Jouw rit. Jouw gegevens. Gratis.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(24.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        Text("HUIDIGE SNELHEID", style = MaterialTheme.typography.labelLarge)
-                        Text(if (recording) String.format(Locale.getDefault(), "%.0f", speedKmh) else "--", fontSize = 64.sp, fontWeight = FontWeight.Bold)
-                        Text("km/u", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("HUIDIGE SNELHEID", style = MaterialTheme.typography.labelLarge)
+                            Text(if (recording) String.format(Locale.getDefault(), "%.0f", speedKmh) else "--", fontSize = 64.sp, fontWeight = FontWeight.Bold)
+                            Text("km/u", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Metric("AFSTAND", String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f))
-                    Metric("DUUR", formatDuration(elapsedSeconds))
-                    Metric("GEM.", String.format(Locale.getDefault(), "%.1f km/u", averageSpeed))
-                }
-                Spacer(Modifier.height(12.dp))
-                Metric("MAXIMUMSNELHEID", String.format(Locale.getDefault(), "%.0f km/u", maxSpeedKmh))
-                Spacer(Modifier.height(28.dp))
-                Button(
-                    onClick = {
-                        if (recording) {
-                            recording = false
-                            speedKmh = 0f
-                            permissionMessage = "Rit gestopt. De rit wordt in een volgende stap lokaal opgeslagen."
-                        } else if (hasLocationPermission) {
-                            distanceMeters = 0f
-                            maxSpeedKmh = 0f
-                            elapsedSeconds = 0L
-                            previousLocation = null
-                            startElapsedRealtime = SystemClock.elapsedRealtime()
-                            recording = true
-                        } else {
-                            permissionLauncher.launch(arrayOf(
+                    Spacer(Modifier.height(20.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Metric("AFSTAND", String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f))
+                        Metric("DUUR", formatDuration(elapsedSeconds))
+                        Metric("GEM.", String.format(Locale.getDefault(), "%.1f km/u", averageSpeed))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Metric("MAXIMUMSNELHEID", String.format(Locale.getDefault(), "%.0f km/u", maxSpeedKmh))
+                    Spacer(Modifier.height(24.dp))
+                    Button(
+                        onClick = {
+                            if (recording) {
+                                recording = false
+                                speedKmh = 0f
+                                val endedAt = System.currentTimeMillis()
+                                val duration = ((SystemClock.elapsedRealtime() - startElapsedRealtime) / 1000L).coerceAtLeast(0L)
+                                val average = if (duration > 0) distanceMeters / duration * 3.6f else 0f
+                                val trip = TripEntity(
+                                    startedAtMillis = tripStartedAtMillis,
+                                    endedAtMillis = endedAt,
+                                    durationSeconds = duration,
+                                    distanceMeters = distanceMeters,
+                                    averageSpeedKmh = average,
+                                    maxSpeedKmh = maxSpeedKmh
+                                )
+                                scope.launch {
+                                    database.tripDao().insert(trip)
+                                    permissionMessage = "Rit opgeslagen op je telefoon."
+                                }
+                            } else if (hasLocationPermission) beginTrip()
+                            else permissionLauncher.launch(arrayOf(
                                 Manifest.permission.ACCESS_FINE_LOCATION,
                                 Manifest.permission.ACCESS_COARSE_LOCATION
                             ))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (recording) "Rit stoppen" else "Rit starten")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (recording) "Rit stoppen en opslaan" else "Rit starten")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(permissionMessage, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(28.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(16.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Mijn ritten", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${trips.size} ritten", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(permissionMessage, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.weight(1f))
-                Text("GPS werkt terwijl DriveFree geopend is. Achtergrondregistratie volgt later.", style = MaterialTheme.typography.bodySmall)
+                if (trips.isEmpty()) {
+                    item {
+                        Text("Je opgeslagen ritten verschijnen hier.", modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    items(trips, key = { it.id }) { trip -> TripHistoryCard(trip) }
+                }
+                item {
+                    Spacer(Modifier.height(12.dp))
+                    Text("GPS-registratie werkt voorlopig alleen zolang DriveFree geopend is.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun TripHistoryCard(trip: TripEntity) {
+    val date = remember(trip.startedAtMillis) {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(trip.startedAtMillis))
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(date, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Metric("AFSTAND", String.format(Locale.getDefault(), "%.2f km", trip.distanceMeters / 1000f))
+                Metric("DUUR", formatDuration(trip.durationSeconds))
+                Metric("GEM.", String.format(Locale.getDefault(), "%.1f km/u", trip.averageSpeedKmh))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Max. ${String.format(Locale.getDefault(), "%.0f km/u", trip.maxSpeedKmh)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
