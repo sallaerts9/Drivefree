@@ -22,7 +22,7 @@ private class DriveFreeCarScreen(carContext: CarContext) : Screen(carContext) {
         val pane = Pane.Builder()
             .addRow(Row.Builder().setTitle("Ritregistratie en navigatie beheer je op je telefoon.").build())
             .addRow(Row.Builder().setTitle("Start je bestemming op je telefoon voordat je vertrekt.").build())
-            .setHeaderAction(Action.APP_ICON).build()
+            .build()
         return PaneTemplate.Builder(pane).setTitle("DriveFree").setHeaderAction(Action.APP_ICON).build()
     }
 }
