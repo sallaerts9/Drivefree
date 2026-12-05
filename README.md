@@ -1,17 +1,25 @@
 # DriveFree
 
-Independent Android driving companion.
+DriveFree is een zelfstandige Android-app voor ritregistratie en navigatie.
 
-## Version 0.4.0
-- Room-backed local trip history
-- Foreground location service with persistent Android notification while a user-started trip is recording
-- Location sampling continues when the app is backgrounded, subject to Android location permissions and OS restrictions
-- Trip totals are saved locally when the user stops the trip
+## Ontwikkelversie 0.4.0
+- GPS-ritregistratie via foreground location service.
+- Afstand, duur, gemiddelde en maximumsnelheid.
+- GPS-routepunten lokaal opslaan in Room; database wordt via migratie bijgewerkt.
+- Ritroute terug bekijken op OpenStreetMap (Leaflet).
+- Bestemming zoeken via Nominatim en autoroute/aanwijzingen via OSRM.
+- Nederlandse tekst-naar-spraak; aanwijzingen handmatig doorlopen.
+- Eerste Android Auto Car App Library-service met DriveFree-startscherm.
 
-## Build and test
-Open in Android Studio with Android SDK 35 support, sync Gradle and run on a physical Android device. Grant location permission and notification permission when prompted. Start a trip while the app is visible; the ongoing notification indicates active recording. Stop the trip from DriveFree to save its summary.
+## Beperkingen
+- Navigatie is een prototype: geen automatische afslagdetectie, herberekening, live kaartnavigatie of aankomstschatting.
+- Android Auto toont voorlopig een eenvoudige startpagina. Kaartweergave en turn-by-turn navigatie in het autoscherm moeten nog worden gebouwd en getest.
+- Geocoding, routeberekening en kaarttegels gebruiken externe OpenStreetMap-gerelateerde diensten. Fair-use-limieten en netwerkbeschikbaarheid gelden.
+- Routekaart vereist internet. Ritgegevens worden lokaal opgeslagen.
+- Locatie- en meldingsmachtigingen zijn nodig; Android-batterijbeheer kan achtergrondregistratie beperken.
 
-## Limitations
-This version has not yet been built or tested on a physical device. Background location behavior depends on Android version, device battery policy and user permissions. This version does not yet save route coordinates, display maps, provide turn-by-turn voice navigation or support Android Auto.
+## Bouwen
+Open in Android Studio of voer gradle assembleDebug uit met JDK 17 en Android SDK 35. GitHub Actions bouwt een debug-APK als de build slaagt.
 
-DriveFree is independent and does not use Wheelz/Wheels proprietary code or branding. External map, traffic, speed-limit and hazard services may have licence limits or costs. Location data is sensitive; recording is explicit and trip summaries stay in the local database.
+## Privacy
+Geen live locatie delen. GPS-routepunten worden lokaal opgeslagen. Externe route- en bestemmingsdiensten ontvangen de gegevens die nodig zijn voor zoeken en routeberekening.
